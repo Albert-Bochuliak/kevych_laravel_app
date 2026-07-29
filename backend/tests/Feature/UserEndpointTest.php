@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Project;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -120,5 +121,20 @@ class UserEndpointTest extends TestCase
                     'details',
                 ],
             ]);
+    }
+
+    public function test_unified_500_response_format(): void
+    {
+        Route::middleware('auth:sanctum')->get('/api/test-force-500', function (): void {
+            throw new \RuntimeException('forced error');
+        });
+
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $this->getJson('/api/test-force-500')
+            ->assertStatus(500)
+            ->assertJsonPath('error.code', 500)
+            ->assertJsonPath('error.message', 'Server error.');
     }
 }
