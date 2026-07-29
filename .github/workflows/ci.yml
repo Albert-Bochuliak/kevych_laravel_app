@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Create env files
+        run: |
+          cp -n .env.example .env || true
+          if [ -f backend/.env.example ]; then
+            cp -n backend/.env.example backend/.env || true
+          fi
+
+      - name: Docker Compose config
+        run: docker compose config
+
+      - name: Build containers
+        run: docker compose build
+
+      - name: Start services
+        run: docker compose up -d db backend frontend
+
+      - name: Wait for MySQL
+        run: |
+          for i in {1..40}; do
+            if docker compose exec -T db mysqladmin ping -h localhost -u"${MYSQL_USER:-task_user}" -p"${MYSQL_PASSWORD:-task_password}" --silent; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "MySQL is not ready" >&2
+          exit 1
+
+      - name: Run migrations
+        run: docker compose exec -T backend php artisan migrate --force
+
+      - name: Run backend tests
+        run: docker compose exec -T backend php artisan test
+
+      - name: Run PHPCS
+        run: docker compose exec -T backend vendor/bin/phpcs --standard=PSR12 app routes
+
+      - name: Run PHPMD
+        run: docker compose exec -T backend vendor/bin/phpmd app,routes text codesize
+
+      - name: Run frontend build
+        run: docker compose exec -T frontend npm run build
+
+      - name: Run smoke tests
+        run: ./scripts/smoke-test.sh

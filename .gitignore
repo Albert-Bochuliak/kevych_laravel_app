@@ -1,0 +1,5 @@
+backend/vendor
+backend/node_modules
+backend/storage/*.key
+backend/.env
+frontend/node_modules
